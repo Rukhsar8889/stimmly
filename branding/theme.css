@@ -1,0 +1,6 @@
+/* Non-color tokens + global look. Colors/fonts come from theme.json (injected as CSS vars in app/layout.js). */
+:root { --radius: 10px; --radius-lg: 18px; --shadow: 0 1px 0 var(--color-border), 0 12px 30px -18px rgba(21,19,43,.35); }
+body { background: var(--color-background); color: var(--color-ink); font-family: var(--font-body); }
+h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

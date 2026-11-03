@@ -1,0 +1,22 @@
+{
+  "name": "Stimmly",
+  "tagline": "Clone any voice. Generate speech in seconds.",
+  "description": "Studio-grade text-to-speech and instant voice cloning for creators, marketers and teams.",
+  "logo": "logo.svg",
+  "colors": {
+    "primary": "#2D3BE8",
+    "primaryContrast": "#FFFFFF",
+    "secondary": "#F2B33D",
+    "background": "#F3F1FA",
+    "surface": "#FFFFFF",
+    "ink": "#15132B",
+    "muted": "#6B6A85",
+    "border": "#DAD7EA",
+    "danger": "#C62F4B"
+  },
+  "fonts": {
+    "heading": "'Bricolage Grotesque', system-ui, sans-serif",
+    "body": "'DM Sans', system-ui, sans-serif",
+    "googleUrl": "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap"
+  }
+}
