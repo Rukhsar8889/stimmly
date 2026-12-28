@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { admin } from '@/lib/supabase-admin'
-import { stripe, priceFor } from '@/lib/stripe'
+import { getStripe, priceFor } from '@/lib/stripe'
 export const runtime = 'nodejs'
 
 export async function POST(req) {
+  let stripe
+  try { stripe = getStripe() } catch { return NextResponse.json({ error: 'Billing is not configured.' }, { status: 503 }) }
   const sb = await supabaseServer()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 })
