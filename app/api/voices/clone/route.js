@@ -27,7 +27,7 @@ export async function POST(req) {
   const files = form.getAll('files').filter((file) => file && typeof file.size === 'number' && file.size > 0)
   if (!name || files.length !== 1) return err('Provide a name and exactly one audio sample.', 400)
   if (form.get('consent') !== 'true') return err('Confirm you own this voice or have permission to clone it.', 400)
-  if (files[0].size > 10 * 1024 * 1024) return err('The audio sample must be under 10 MB.', 413)
+  if (files[0].size > 4 * 1024 * 1024) return err('The audio sample must be under 4 MB.', 413)
 
   const { count, error: countError } = await admin
     .from('cloned_voices')
