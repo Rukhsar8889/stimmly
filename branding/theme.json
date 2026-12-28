@@ -1,7 +1,7 @@
 {
   "name": "Stimmly",
-  "tagline": "Clone any voice. Generate speech in seconds.",
-  "description": "Studio-grade text-to-speech and instant voice cloning for creators, marketers and teams.",
+  "tagline": "Turn text into expressive U.S. English speech.",
+  "description": "An open-source-first voice studio with self-hosted speech generation and consent-based voice cloning.",
   "logo": "logo.svg",
   "colors": {
     "primary": "#2D3BE8",
