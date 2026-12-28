@@ -1,42 +1,53 @@
-# stimmly — AI Voice Cloning & TTS SaaS (Approach 1: API-based)
+# Stimmly
 
-Next.js 15 (App Router) · Tailwind · Supabase (Auth + Postgres) · Stripe · ElevenLabs (proxied server-side; key never reaches the browser).
+Stimmly is an open-source-first text-to-speech studio using a self-hosted OpenVoice V2 and MeloTTS service. The web app uses Next.js, Supabase Auth/Postgres, and optional Stripe billing. It does not call ElevenLabs.
 
-## 1. Install & configure
-```bash
-npm install
-# .env.local is included with placeholders (also .env.local.example). Fill in every value.
-```
-1. **Supabase**: create a project → SQL Editor → run `supabase/schema.sql`. Copy URL, anon key and service-role key into `.env.local`. Authentication → URL Configuration: add `http://localhost:3000/auth/callback` and `https://YOUR-DOMAIN/auth/callback`.
-2. **ElevenLabs**: create an API key (instant cloning requires a paid ElevenLabs plan).
-3. **Stripe**: create 3 recurring monthly Products (Basic $9, Premium $29, Enterprise $99, or your prices); paste the `price_...` IDs. Enable the Customer Portal (Settings → Billing → Customer portal) with plan switching.
+## Features in this branch
 
-## 2. Run locally
-```bash
-npm run dev                                                   # http://localhost:3000
-stripe listen --forward-to localhost:3000/api/stripe/webhook  # copy whsec_... into STRIPE_WEBHOOK_SECRET
-```
-Test card: `4242 4242 4242 4242`.
+- Account sign-in and per-account usage credits.
+- U.S. English preset speech synthesis through a separate model service.
+- Consent-gated voice cloning for one sample, with server-side ownership checks.
+- WAV downloads, recent generation history, and user voice deletion.
+- Monthly and daily character limits checked on the server; credit deduction and history insertion happen in one database function.
+- Optional Stripe checkout. Plan changes are never written directly from the browser.
+- The engine service is separate from Vercel functions and stores user samples/embeddings in a persistent volume.
 
-## 3. Git + Vercel
-```bash
-git init
-git add .
-git commit -m "Initial commit: stimmly SaaS"
-git branch -M main
-git remote add origin https://github.com/YOUR-USER/stimmly.git
-git push -u origin main
-npm i -g vercel
-vercel login
-vercel link
-vercel env add NEXT_PUBLIC_SUPABASE_URL production   # repeat for every variable in .env.local
-vercel --prod
-```
-Or: vercel.com → Add New → Project → import the GitHub repo → paste env vars → Deploy. Set `NEXT_PUBLIC_SITE_URL` to your production URL.
-Then Stripe → Developers → Webhooks → add `https://YOUR-DOMAIN/api/stripe/webhook` with events `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`; set its signing secret as `STRIPE_WEBHOOK_SECRET` in Vercel.
+## Run locally
 
-## Re-theming
-Edit only `/branding`: `theme.json` (name, tagline, colors, fonts, logo filename), `theme.css` (radius, shadow, global styles), `logo.svg`. Colors/fonts are injected as CSS variables and consumed by Tailwind tokens (`bg-primary`, `text-ink`, `font-heading`).
+Requirements: Node.js 20.9 or newer, Docker, a Supabase project, and OpenVoice V2 checkpoints.
 
-## Credits
-`lib/plans.js` holds allowances (Premium = 100,000 chars ≈ 100 min of speech). `/api/tts` checks the balance, calls ElevenLabs, and on success atomically deducts the exact character count via `consume_credits()` and logs the generation. Failed provider calls cost nothing. Credits reset to the plan allowance on each paid renewal. New users get 1,000 free characters.
+1. Copy `.env.local.example` to `.env.local`. Set the Supabase URL/keys and a long random `VOICE_ENGINE_TOKEN`.
+2. Apply `supabase/schema.sql` to the Supabase project. For an existing installation, apply migrations in `supabase/migrations` in order.
+3. Download the official OpenVoice V2 checkpoint archive following the OpenVoice upstream instructions. Extract it to `voice-engine/checkpoints_v2`; do not commit weights.
+4. Build and start the model service:
+   ```sh
+   docker build -t stimmly-voice-engine -f voice-engine/Dockerfile .
+   docker run --rm -p 8000:8000 \
+     -e VOICE_ENGINE_TOKEN="$VOICE_ENGINE_TOKEN" \
+     -v "$PWD/voice-engine/checkpoints_v2:/app/checkpoints_v2:ro" \
+     -v stimmly-voice-data:/var/lib/stimmly-voice/voices \
+     stimmly-voice-engine
+   ```
+5. Set `VOICE_ENGINE_URL=http://localhost:8000` with the same private token, then install and run the Next.js app:
+   ```sh
+   npm ci
+   npm run dev
+   ```
+
+The browser can upload a sample of up to 4 MB through the Next.js route. Speech generation needs a running engine and downloaded checkpoints. CPU mode can be slow. Open-source software and weights do not make hosting, storage, or GPU compute free.
+
+## Production setup
+
+- Deploy Next.js to Vercel and the model API to a persistent Docker host. Do not run OpenVoice in a serverless function.
+- Set `VOICE_ENGINE_URL` to the HTTPS engine URL and keep `VOICE_ENGINE_TOKEN` server-side in both environments.
+- Configure Supabase Auth redirect URLs and apply the schema/migrations.
+- Configure Stripe secret, webhook secret, and all three recurring price IDs only if enabling paid billing. Configure the webhook for checkout completion, invoice paid, subscription update, and subscription deletion events.
+- Keep the engine's `VOICE_DATA_DIR` persistent and encrypted at rest. Define deletion, backup, abuse response, and retention policy before accepting customer samples.
+
+## Voice model and privacy notes
+
+Upstream OpenVoice and MeloTTS projects are MIT licensed. Verify the licenses and terms for the exact checkpoints and any voice data you deploy. The app requires the user to confirm they own a voice or have permission. It records the confirmation time and includes account-owned voice deletion. Users must not clone voices without permission.
+
+## Known validation limits
+
+This branch has not completed a Next.js build, container build, model inference QA, or connected Supabase/Stripe flow in this environment. Supabase for this project was found inactive, and checkpoints and a persistent inference host are not present here. GitHub Actions checks the web build and Python syntax; it cannot verify model quality or remote services.
