@@ -3,3 +3,7 @@ node_modules
 .env.local
 .vercel
 public/brand-logo.svg
+
+# OpenVoice checkpoints and private voice reference data
+voice-engine/checkpoints_v2/
+voice-engine/voices/
