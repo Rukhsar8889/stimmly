@@ -25,11 +25,9 @@ export async function POST(req) {
   const form = await req.formData()
   const name = String(form.get('name') || '').trim().slice(0, 60)
   const files = form.getAll('files').filter((file) => file && typeof file.size === 'number' && file.size > 0)
-  if (!name || !files.length) return err('Provide a name and at least one audio sample.', 400)
+  if (!name || files.length !== 1) return err('Provide a name and exactly one audio sample.', 400)
   if (form.get('consent') !== 'true') return err('Confirm you own this voice or have permission to clone it.', 400)
-  if (files.length > 5 || files.some((file) => file.size > 10 * 1024 * 1024)) {
-    return err('Upload no more than five samples, each under 10 MB.', 413)
-  }
+  if (files[0].size > 10 * 1024 * 1024) return err('The audio sample must be under 10 MB.', 413)
 
   const { count, error: countError } = await admin
     .from('cloned_voices')
