@@ -3,6 +3,7 @@ FROM python:3.10-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    PIP_CONSTRAINT=/tmp/pip-constraints.txt \
     OPENVOICE_CHECKPOINTS=/app/checkpoints_v2 \
     VOICE_DATA_DIR=/var/lib/stimmly-voice/voices
 
@@ -10,6 +11,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential git pkg-config ffmpeg libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libsndfile1 curl ca-certificates \
     libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
+
+RUN echo 'Cython<3' > /tmp/pip-constraints.txt
 
 WORKDIR /app
 COPY voice-engine/requirements.txt /app/requirements.txt
