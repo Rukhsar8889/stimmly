@@ -16,8 +16,8 @@ COPY voice-engine/requirements.txt /app/requirements.txt
 RUN pip install --upgrade pip setuptools wheel \
     && pip install --index-url https://download.pytorch.org/whl/cpu torch==2.2.2 torchaudio==2.2.2 \
     && pip install -r /app/requirements.txt \
-    && pip install "git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23" \
-    && pip install "git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a" \
+    && pip install --no-deps "git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23" \
+    && pip install --no-deps "git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a" \
     && python -m unidic download
 
 COPY voice-engine/app.py /app/app.py
