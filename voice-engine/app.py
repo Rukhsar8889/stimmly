@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import uuid
@@ -121,8 +122,8 @@ async def clone_voice(
         raise HTTPException(status_code=400, detail="Upload no more than five reference samples.")
     sample = files[0]
     extension = Path(sample.filename or "").suffix.lower()
-    if extension not in {".wav", ".mp3", ".m4a", ".flac", ".ogg"}:
-        raise HTTPException(status_code=415, detail="Use a WAV, MP3, M4A, FLAC, or OGG sample.")
+    if extension not in {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm"}:
+        raise HTTPException(status_code=415, detail="Use a WAV, MP3, M4A, FLAC, OGG, or WebM sample.")
     payload = await sample.read(MAX_SAMPLE_BYTES + 1)
     if not payload or len(payload) > MAX_SAMPLE_BYTES:
         raise HTTPException(status_code=413, detail="Each audio sample must be under 10 MB.")
@@ -134,14 +135,23 @@ async def clone_voice(
     ref_path.write_bytes(payload)
 
     try:
-        with lock:
-            embedding, _ = se_extractor.get_se(str(ref_path), converter, vad=True)
+        with tempfile.TemporaryDirectory(prefix="stimmly-voice-") as temp:
+            source_path = ref_path
+            if extension == ".webm":
+                converted_path = Path(temp) / "reference.wav"
+                result = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(ref_path), "-ac", "1", "-ar", "22050", str(converted_path)], capture_output=True, timeout=45)
+                if result.returncode != 0 or not converted_path.is_file():
+                    raise ValueError("Audio conversion failed.")
+                source_path = converted_path
+            with lock:
+                embedding, _ = se_extractor.get_se(str(source_path), converter, vad=True)
             torch.save(embedding, folder / "embedding.pth")
         (folder / "voice.json").write_text(json.dumps({
             "voice_id": voice_id,
             "user_id": user_id,
             "name": clean_name,
             "reference": ref_path.name,
+            "consent_confirmed_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         }), encoding="utf-8")
         return {"voice": {"id": voice_id, "name": clean_name, "cloned": True}}
     except Exception:
