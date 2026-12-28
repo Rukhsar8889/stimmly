@@ -105,11 +105,13 @@ export async function POST(req) {
     p_voice_id: voiceId,
     p_voice_name: voiceName,
     p_text: text,
+    p_daily_limit: plan.dailyLimit,
   })
   if (creditError) {
     console.error('Atomic credit deduction failed:', creditError.message)
     return err('Audio was generated, but the account ledger could not be saved. Contact support before retrying.', 503)
   }
+  if (remainingCredits === -2) return err('Your daily generation allowance was reached by another request. Please try again tomorrow.', 429)
   if (remainingCredits < 0) return err('Your credits were used by another request. Please try again.', 402)
 
   const audioBuffer = await generated.arrayBuffer()
