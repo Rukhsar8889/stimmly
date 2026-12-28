@@ -44,6 +44,19 @@ export default function Studio({ profile }) {
     } catch (e) { setError(e.message) }
   }
 
+  async function deleteVoice(id) {
+    if (!window.confirm('Delete this cloned voice and its saved sample?')) return
+    setError('')
+    try {
+      const response = await fetch('/api/voices/' + encodeURIComponent(id), { method: 'DELETE' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Could not delete voice.')
+      setVoices(current => current.filter(voice => voice.id !== id))
+      setVoiceId(current => current === id ? '' : current)
+      await loadVoices()
+    } catch (e) { setError(e.message) }
+  }
+
   async function loadHistory() {
     try {
       const sb = supabaseBrowser()
@@ -148,6 +161,7 @@ export default function Studio({ profile }) {
         <p className="text-sm text-muted">Generate U.S. English speech with the self-hosted open-source voice engine.</p>
         <label className="block text-sm font-medium">Voice
           <select className={input} value={voiceId} onChange={e => setVoiceId(e.target.value)}>{voices.map(v => <option key={v.id} value={v.id}>{v.name}{v.cloned ? ' · Your clone' : ''}</option>)}</select>
+          {voices.some(v => v.cloned) && <div className="mt-2 space-y-1">{voices.filter(v => v.cloned).map(v => <div key={v.id} className="flex items-center justify-between text-xs text-muted"><span>{v.name}</span><button type="button" onClick={() => deleteVoice(v.id)} className="text-danger underline">Delete</button></div>)}</div>}
         </label>
         <label className="block text-sm font-medium">Text
           <textarea className={input + ' h-48'} value={text} maxLength={plan?.maxPerRequest || 100} onChange={e => setText(e.target.value)} placeholder="Type the words you want to hear..." />
