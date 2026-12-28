@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from datetime import datetime, timezone
 import threading
 import uuid
 from pathlib import Path
@@ -118,8 +119,8 @@ async def clone_voice(
     clean_name = name.strip()[:60]
     if not clean_name or not user_id or not files:
         raise HTTPException(status_code=400, detail="Name, account, and one audio sample are required.")
-    if len(files) > 5:
-        raise HTTPException(status_code=400, detail="Upload no more than five reference samples.")
+    if len(files) != 1:
+        raise HTTPException(status_code=400, detail="Upload exactly one reference sample.")
     sample = files[0]
     extension = Path(sample.filename or "").suffix.lower()
     if extension not in {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm"}:
@@ -151,7 +152,7 @@ async def clone_voice(
             "user_id": user_id,
             "name": clean_name,
             "reference": ref_path.name,
-            "consent_confirmed_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+            "consent_confirmed_at": datetime.now(timezone.utc).isoformat(),
         }), encoding="utf-8")
         return {"voice": {"id": voice_id, "name": clean_name, "cloned": True}}
     except Exception:
