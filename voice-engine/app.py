@@ -193,7 +193,7 @@ def synthesize(payload: dict, authorization: str | None = Header(default=None)):
         folder, meta = read_voice(voice_id)
         if meta.get("user_id") != user_id:
             raise HTTPException(status_code=404, detail="Voice not found.")
-        speaker_key = next((key for key in speaker_ids if key in source_embeddings and key.upper().startswith("EN-US")), None)
+        speaker_key = next((key for key in speaker_ids if key in source_embeddings and is_us_speaker(key)), None)
         if not speaker_key:
             raise HTTPException(status_code=503, detail="No U.S. English base speaker is available.")
         target_embedding_path = folder / "embedding.pth"
