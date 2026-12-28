@@ -4,10 +4,10 @@ import PricingTable from '@/components/PricingTable'
 import theme from '@/lib/branding'
 const bars = Array.from({ length: 48 }, (_, i) => 12 + Math.abs(Math.sin(i * 0.7) * Math.cos(i * 0.23)) * 88)
 const features = [
-  ['Instant voice cloning', 'Upload a short sample and get a reusable voice in under a minute.'],
-  ['Natural multilingual speech', 'Generate expressive audio in dozens of languages from the same voice.'],
+  ['Consented voice cloning', 'Create a reusable voice profile from a sample you own or have permission to use.'],
+  ['U.S. English speech', 'Generate speech with the English presets available in the self-hosted model.'],
   ['Credits that stay honest', 'You are billed per character generated, and failed requests never cost credits.'],
-  ['Every take saved', 'Your generation history is stored so you can re-run or re-download any line.']
+  ['Usage history', 'Your text, voice name, character count, and generation time are saved to your account. Audio is returned as a WAV download.']
 ]
 export default function Home() {
   return (

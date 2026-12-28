@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
-import { stripe, planForPrice } from '@/lib/stripe'
+import { getStripe, planForPrice } from '@/lib/stripe'
 import { admin } from '@/lib/supabase-admin'
 import { PLANS } from '@/lib/plans'
 export const runtime = 'nodejs'
 
 export async function POST(req) {
+  let stripe
+  try { stripe = getStripe() } catch { return NextResponse.json({ error: 'Billing is not configured.' }, { status: 503 }) }
   const body = await req.text()
   let ev
   try { ev = stripe.webhooks.constructEvent(body, req.headers.get('stripe-signature'), process.env.STRIPE_WEBHOOK_SECRET) }

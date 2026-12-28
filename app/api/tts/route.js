@@ -1,149 +1,126 @@
 import { NextResponse } from 'next/server'
 import { supabaseServer } from '@/lib/supabase-server'
 import { admin } from '@/lib/supabase-admin'
+import { PLANS } from '@/lib/plans'
+import { voiceEngineFetch, voiceEngineMessage } from '@/lib/voice-engine'
+
 export const runtime = 'nodejs'
 const err = (error, status) => NextResponse.json({ error }, { status })
-const MODELS = ['eleven_multilingual_v2', 'eleven_turbo_v2_5', 'eleven_flash_v2_5']
+const validVoiceId = /^[A-Za-z0-9_-]{8,80}$/
 
-export async function GET(req) {
+export async function GET() {
   const sb = await supabaseServer()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return err('Sign in required.', 401)
 
-  try {
-    const r = await fetch('https://api.elevenlabs.io/v1/voices', {
-      method: 'GET',
-      headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }
-    })
-    
-    if (!r.ok) {
-      const errDetail = await r.text()
-      console.error('ElevenLabs Voices Fetch Error:', errDetail)
-      return err('Failed to fetch voices from ElevenLabs.', 502)
-    }
-    
-    const data = await r.json()
-
-    if (data.voices && data.voices.length > 0) {
-      const upsertPayload = data.voices.map(v => ({
-        user_id: user.id,
-        voice_id: v.voice_id,
-        voice_name: v.name
-      }))
-
-      const { error: dbErr } = await admin.from('cloned_voices').upsert(upsertPayload, { onConflict: 'voice_id' })
-      if (dbErr) {
-        console.error('Supabase Voices Upsert Error:', dbErr)
-      }
-    }
-
-    return NextResponse.json({ success: true, voices: data.voices })
-  } catch (e) {
-    console.error('GET /api/tts Exception:', e)
-    return err(e.message || 'Internal server error.', 500)
+  const engineResponse = await voiceEngineFetch('/v1/voices')
+  if (!engineResponse.ok) {
+    return err(await voiceEngineMessage(engineResponse, 'Voice engine is unavailable.'), engineResponse.status)
   }
+  const { voices: presets = [] } = await engineResponse.json()
+  const { data: cloned, error } = await admin
+    .from('cloned_voices')
+    .select('voice_id,name')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+  if (error) return err('Could not load saved voices.', 500)
+
+  return NextResponse.json({
+    voices: [
+      ...(cloned || []).map((voice) => ({ id: voice.voice_id, name: voice.name, cloned: true })),
+      ...presets,
+    ],
+  })
 }
 
 export async function POST(req) {
   const sb = await supabaseServer()
   const { data: { user } } = await sb.auth.getUser()
   if (!user) return err('Sign in required.', 401)
+  if ((req.headers.get('content-type') || '').includes('multipart/form-data')) {
+    return err('Use /api/voices/clone to create a voice.', 400)
+  }
 
-  const contentType = req.headers.get('content-type') || ''
-  
-  if (contentType.includes('multipart/form-data')) {
-    try {
-      const formData = await req.formData()
-      const name = formData.get('name')
-      const file = formData.get('file')
+  const input = await req.json().catch(() => ({}))
+  const text = typeof input.text === 'string' ? input.text.trim() : ''
+  const voiceId = typeof input.voiceId === 'string' ? input.voiceId : ''
+  if (!text || text.length > 5000) return err('Text must be 1–5,000 characters.', 400)
+  if (!validVoiceId.test(voiceId)) return err('Invalid voice.', 400)
 
-      const eloFormData = new FormData()
-      eloFormData.append('name', name)
-      eloFormData.append('files', file)
-      eloFormData.append('description', 'Cloned via Studio')
+  const { data: profile, error: profileError } = await sb
+    .from('profiles')
+    .select('plan,credits')
+    .eq('id', user.id)
+    .single()
+  if (profileError || !profile) return err('Account profile is unavailable.', 503)
+  const plan = PLANS[profile.plan]
+  if (!plan) return err('Account plan is invalid.', 503)
+  if (text.length > plan.maxPerRequest) {
+    return err('This request exceeds your plan limit of ' + plan.maxPerRequest + ' characters.', 413)
+  }
+  if (profile.credits < text.length) {
+    return err('Not enough credits. Need ' + text.length + ', have ' + profile.credits + '.', 402)
+  }
 
-      const eloRes = await fetch('https://api.elevenlabs.io/v1/voices/add', {
-        method: 'POST',
-        headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY },
-        body: eloFormData
-      })
-
-      const eloData = await eloRes.json()
-      if (!eloRes.ok) {
-        console.error('ElevenLabs Clone Error:', eloData)
-        return err(eloData.detail?.message || 'ElevenLabs voice cloning failed.', 502)
-      }
-
-      const newVoiceId = eloData.voice_id
-
-      const { error: insertErr } = await admin.from('cloned_voices').insert({
-        user_id: user.id,
-        voice_id: newVoiceId,
-        voice_name: name
-      })
-
-      if (insertErr) {
-        console.error('Supabase Clone Insert Error:', insertErr)
-      }
-
-      return NextResponse.json({ success: true, voice_id: newVoiceId })
-    } catch (e) {
-      console.error('POST Clone Exception:', e)
-      return err(e.message || 'Cloning failed.', 500)
+  if (plan.dailyLimit !== null) {
+    const now = new Date()
+    const midnightUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString()
+    const { data: today, error: dailyError } = await admin
+      .from('generations')
+      .select('chars')
+      .eq('user_id', user.id)
+      .gte('created_at', midnightUtc)
+    if (dailyError) return err('Could not verify your daily usage.', 503)
+    const usedToday = (today || []).reduce((sum, row) => sum + (Number(row.chars) || 0), 0)
+    if (usedToday + text.length > plan.dailyLimit) {
+      return err('This request exceeds your remaining daily allowance of ' + Math.max(0, plan.dailyLimit - usedToday) + ' characters.', 429)
     }
   }
 
-  // Standard Text-to-Speech JSON Generation flow
-  const { text, voiceId, voiceName, modelId } = await req.json().catch(() => ({}))
-  if (typeof text !== 'string' || !text.trim() || text.length > 5000) return err('Text must be 1–5,000 characters.', 400)
-  if (!/^[A-Za-z0-9]{10,40}$/.test(voiceId || '')) return err('Invalid voice.', 400)
-  const model = MODELS.includes(modelId) ? modelId : MODELS[0]
-  const chars = text.length
+  const { data: cloned } = await admin
+    .from('cloned_voices')
+    .select('voice_id,name')
+    .eq('user_id', user.id)
+    .eq('voice_id', voiceId)
+    .maybeSingle()
+  const voiceName = cloned?.name || String(input.voiceName || 'U.S. English voice').slice(0, 80)
 
-  const { data: profile } = await sb.from('profiles').select('credits').eq('id', user.id).single()
-  if (!profile || profile.credits < chars) return err(`Not enough credits. Need ${chars}, have ${profile?.credits ?? 0}.`, 402)
-  
-  const { data: owner } = await admin.from('cloned_voices').select('user_id').eq('voice_id', voiceId).maybeSingle()
-  if (owner && owner.user_id && owner.user_id !== user.id) return err('Voice not available.', 403)
-
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+  const generated = await voiceEngineFetch('/v1/tts', {
     method: 'POST',
-    headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-    body: JSON.stringify({ text, model_id: model })
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_id: user.id,
+      voice_id: voiceId,
+      text,
+      speed: input.speed ?? 1.0,
+    }),
   })
-
-  if (!r.ok) {
-    const errorText = await r.text()
-    console.error('ElevenLabs TTS API Error Details:', errorText)
-    return err(`Voice provider error: ${errorText}`, 502)
+  if (!generated.ok) {
+    return err(await voiceEngineMessage(generated, 'Speech generation failed.'), generated.status)
   }
 
-  const audioBuffer = await r.arrayBuffer()
-  
-  // Deduct profile credits
-  const { error: updateErr } = await sb.from('profiles').update({ credits: profile.credits - chars }).eq('id', user.id)
-  if (updateErr) {
-    console.error('Credit Deduction Error:', updateErr)
-  }
-
-  // Save entry to voice_requests so recent generations list populates correctly
-  const { error: historyErr } = await admin.from('voice_requests').insert({
-    user_id: user.id,
-    voice_id: voiceId,
-    voice_name: voiceName || 'Voice',
-    text: text,
-    status: 'completed'
+  const { data: remainingCredits, error: creditError } = await admin.rpc('consume_credits', {
+    p_user: user.id,
+    p_chars: text.length,
+    p_voice_id: voiceId,
+    p_voice_name: voiceName,
+    p_text: text,
+    p_daily_limit: plan.dailyLimit,
   })
-  if (historyErr) {
-    console.error('Voice Request History Insert Error:', historyErr)
+  if (creditError) {
+    console.error('Atomic credit deduction failed:', creditError.message)
+    return err('Audio was generated, but the account ledger could not be saved. Contact support before retrying.', 503)
   }
+  if (remainingCredits === -2) return err('Your daily generation allowance was reached by another request. Please try again tomorrow.', 429)
+  if (remainingCredits < 0) return err('Your credits were used by another request. Please try again.', 402)
 
+  const audioBuffer = await generated.arrayBuffer()
   return new Response(audioBuffer, {
     status: 200,
-    headers: { 
-      'Content-Type': 'audio/mpeg',
-      'x-credits-remaining': String(profile.credits - chars),
-      'Cache-Control': 'no-store'
-    }
+    headers: {
+      'Content-Type': generated.headers.get('content-type') || 'audio/wav',
+      'x-credits-remaining': String(remainingCredits),
+      'Cache-Control': 'no-store',
+    },
   })
 }
