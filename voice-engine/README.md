@@ -35,17 +35,17 @@ Configure the Next.js app with VOICE_ENGINE_URL=http://localhost:8000 and the sa
 
 - GET /health reports readiness after the model and checkpoints load.
 - GET /v1/voices returns available U.S. English base voices.
-- POST /v1/voices/clone accepts multipart user_id, name, consent=true, and audio files.
+- POST /v1/voices/clone accepts multipart user_id, name, consent=true, and exactly one WAV, MP3, M4A, FLAC, OGG, or WebM sample under 10 MB. The web app limits uploads to 4 MB for compatibility with serverless request limits.
 - POST /v1/tts accepts JSON user_id, voice_id, text, and optional speed.
 - DELETE /v1/voices/{voice_id}?user_id=... deletes a user's stored voice sample and embedding.
 
 Every API request except /health requires Authorization: Bearer <VOICE_ENGINE_TOKEN>. The Next.js service must also check Supabase user ownership before calling the engine.
 
-Voice samples and embeddings are saved in the persistent VOICE_DATA_DIR volume. Back up and delete this volume according to the product's retention policy. The sample code enforces an explicit consent checkbox, but production must also provide a clear privacy notice, deletion flow, abuse handling, and a retention period.
+Voice samples and embeddings are saved in the persistent VOICE_DATA_DIR volume. Back up and delete this volume according to the product's retention policy. The app enforces an explicit consent checkbox, stores its confirmation time, and offers account-owned voice deletion. Production still needs a clear privacy notice, abuse handling, and a retention period.
 
 ## Current limitations
 
-- The first implementation targets U.S. English and one reference file per voice.
+- The first implementation targets U.S. English and one reference file per voice. WebM recordings are normalized through FFmpeg before embedding extraction.
 - Voice cloning is available only for audio the user owns or has explicit permission to use.
 - Model output quality and latency need evaluation on the deployment hardware before setting public plans.
 - This service has not yet been built or run in the repository's CI environment.
