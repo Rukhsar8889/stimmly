@@ -1,0 +1,24 @@
+FROM python:3.10-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    OPENVOICE_CHECKPOINTS=/app/checkpoints_v2 \
+    VOICE_DATA_DIR=/var/lib/stimmly-voice/voices
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential git ffmpeg libsndfile1 curl ca-certificates \
+    libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY voice-engine/requirements.txt /app/requirements.txt
+RUN pip install --upgrade pip setuptools wheel \
+    && pip install -r /app/requirements.txt \
+    && pip install "git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23" \
+    && pip install "git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a" \
+    && python -m unidic download
+
+COPY voice-engine/app.py /app/app.py
+EXPOSE 8000
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
