@@ -29,6 +29,13 @@ jobs:
       - run: npm ci
       - run: npm run build
 
+  voice-engine-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build inference service image
+        run: docker build -t stimmly-voice-engine:ci -f voice-engine/Dockerfile .
+
   voice-engine-source:
     runs-on: ubuntu-latest
     steps:
