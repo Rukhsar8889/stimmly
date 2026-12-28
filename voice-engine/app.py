@@ -42,6 +42,10 @@ def get_device():
     return "cuda:0" if torch.cuda.is_available() else "cpu"
 
 
+def is_us_speaker(key):
+    return key.upper().replace("_", "-").startswith("EN-US")
+
+
 def require_token(authorization):
     if not SERVICE_TOKEN:
         raise HTTPException(status_code=503, detail="Voice engine service token is not configured.")
@@ -96,7 +100,7 @@ def list_voices(authorization: str | None = Header(default=None)):
     require_token(authorization)
     result = []
     for key in speaker_ids:
-        if key in source_embeddings and key.upper().startswith("EN-US"):
+        if key in source_embeddings and is_us_speaker(key):
             result.append({
                 "id": "preset_" + key.lower().replace("_", "-"),
                 "name": key.replace("_", " ").title(),
@@ -198,7 +202,7 @@ def synthesize(payload: dict, authorization: str | None = Header(default=None)):
         target_embedding = torch.load(target_embedding_path, map_location=get_device())
     else:
         key = voice_id.removeprefix("preset_").replace("-", "_").upper()
-        speaker_key = next((candidate for candidate in speaker_ids if candidate.upper() == key and candidate in source_embeddings), None)
+        speaker_key = next((candidate for candidate in speaker_ids if candidate.upper().replace("-", "_") == key and candidate in source_embeddings), None)
         if not speaker_key:
             raise HTTPException(status_code=404, detail="Voice not found.")
         target_embedding = source_embeddings[speaker_key]
