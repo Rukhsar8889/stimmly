@@ -62,6 +62,21 @@ export async function POST(req) {
     return err('Not enough credits. Need ' + text.length + ', have ' + profile.credits + '.', 402)
   }
 
+  if (plan.dailyLimit !== null) {
+    const now = new Date()
+    const midnightUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString()
+    const { data: today, error: dailyError } = await admin
+      .from('generations')
+      .select('chars')
+      .eq('user_id', user.id)
+      .gte('created_at', midnightUtc)
+    if (dailyError) return err('Could not verify your daily usage.', 503)
+    const usedToday = (today || []).reduce((sum, row) => sum + (Number(row.chars) || 0), 0)
+    if (usedToday + text.length > plan.dailyLimit) {
+      return err('This request exceeds your remaining daily allowance of ' + Math.max(0, plan.dailyLimit - usedToday) + ' characters.', 429)
+    }
+  }
+
   const { data: cloned } = await admin
     .from('cloned_voices')
     .select('voice_id,name')
