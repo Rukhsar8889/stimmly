@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     VOICE_DATA_DIR=/var/lib/stimmly-voice/voices
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential git ffmpeg libsndfile1 curl ca-certificates \
+    build-essential git pkg-config ffmpeg libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libsndfile1 curl ca-certificates \
     libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
